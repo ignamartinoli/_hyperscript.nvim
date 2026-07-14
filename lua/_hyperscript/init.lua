@@ -1,29 +1,33 @@
 local M = {}
 
+local function parser_path()
+  -- Find the compiled parser on the runtimepath (plugin's parser/ dir).
+  return vim.api.nvim_get_runtime_file("parser/hyperscript.so", false)[1]
+end
+
 function M.setup(opts)
   opts = opts or {}
 
-  vim.treesitter.language.register("hyperscript", { "hyperscript" })
-
-  local ok, parsers = pcall(require, "nvim-treesitter.parsers")
-  if not ok then
-    vim.notify("[_hyperscript] nvim-treesitter not found", vim.log.levels.WARN)
+  local so = parser_path()
+  if not so then
+    vim.notify(
+      "[_hyperscript] parser not built — run `make` in the plugin dir "
+        .. "(lazy.nvim: `:Lazy build _hyperscript.nvim`)",
+      vim.log.levels.WARN
+    )
     return
   end
 
-	---@diagnostic disable-next-line: missing-fields
-  parsers.hyperscript = {
-    tier = 2,
-    install_info = {
-      url = "https://github.com/ignamartinoli/tree-sitter-hyperscript",
-      revision = opts.revision,
-    },
-    filetype = "hyperscript",
-  }
+  -- Load the bundled parser as language "hyperscript". Core Neovim, no nvim-treesitter.
+  local ok, err = pcall(vim.treesitter.language.add, "hyperscript", { path = so })
+  if not ok then
+    vim.notify("[_hyperscript] failed to load parser: " .. tostring(err), vim.log.levels.ERROR)
+    return
+  end
 
-  local ts = require("nvim-treesitter")
-  ts.install("hyperscript")
+  vim.treesitter.language.register("hyperscript", { "hyperscript" })
 
+  -- Enable highlighting for hyperscript buffers (core doesn't auto-start it).
   vim.api.nvim_create_autocmd("FileType", {
     pattern = "hyperscript",
     callback = function(args)
@@ -31,9 +35,10 @@ function M.setup(opts)
     end,
   })
 
+  -- Optional: html LSP custom-data hook, if you kept lsp.lua.
   local ok_lsp, lsp = pcall(require, "_hyperscript.lsp")
   if ok_lsp then
-    lsp.setup()
+    pcall(lsp.setup)
   end
 end
 
